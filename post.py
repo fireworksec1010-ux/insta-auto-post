@@ -8,7 +8,6 @@ today = datetime.datetime.now(JST).date().isoformat()
 
 
 def check(r):
-    """エラーなら内容を表示して止める"""
     if not r.ok:
         print("エラー:", r.status_code, r.text)
         sys.exit(1)
@@ -16,8 +15,8 @@ def check(r):
 
 
 def wait_ready(cid):
-    """画像の処理が終わるまで待つ（最大5分）"""
-    for _ in range(10):
+    """処理が終わるまで待つ（最大10分。動画は時間がかかるため）"""
+    for _ in range(20):
         res = check(requests.get(f"{BASE}/{cid}", params={
             "fields": "status_code", "access_token": TOKEN}, timeout=30))
         status = res.get("status_code")
@@ -36,11 +35,15 @@ with open("posts.csv", encoding="utf-8") as f:
     for row in csv.DictReader(f):
         if row["date"].strip() != today:
             continue
-        print("投稿します:", row["image_url"])
-        res = check(requests.post(f"{BASE}/{IG_ID}/media", data={
-            "image_url": row["image_url"].strip(),
-            "caption": row["caption"],
-            "access_token": TOKEN}, timeout=60))
+        kind = (row.get("type") or "image").strip().lower()
+        url = row["url"].strip() if row.get("url") else row["image_url"].strip()
+        data = {"caption": row["caption"], "access_token": TOKEN}
+        if kind == "reel":
+            data.update({"media_type": "REELS", "video_url": url})
+        else:
+            data["image_url"] = url
+        print(f"投稿します（{kind}）:", url)
+        res = check(requests.post(f"{BASE}/{IG_ID}/media", data=data, timeout=60))
         wait_ready(res["id"])
         res = check(requests.post(f"{BASE}/{IG_ID}/media_publish", data={
             "creation_id": res["id"], "access_token": TOKEN}, timeout=60))
